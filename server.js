@@ -4,7 +4,6 @@ var http = require('http');
 var https = require('https');
 var fs = require('fs');
 var path = require('path');
-var mdns = require('mdns');
 var requireFu = require('require-fu');
 var express = require('express');
 var request = require('request');
@@ -16,10 +15,10 @@ var stServerBasePath = 'http://127.0.0.1:5006';
 ///////////////////// USER CONFIG ////////////////////
 // for bridgeBasePath, enter the root path to a server running an instance of AlexaSoundTouch_RemoteServer
 // AlexaSoundTouch_RemoteServer source code can be found at https://github.com/zwrose/AlexaSoundTouch_RemoteServer.git
-var bridgeBasePath = 'http://<your.basepath.here>';
+var bridgeBasePath = 'https://my-bose-bridge-16056d12d248.herokuapp.com';
 
 // for bridgeID, enter the user's Alexa_ID, the unique string that comes along with each Alexa request.
-var bridgeID = "needs_config";
+var bridgeID = "amzn1.ask.account.AMA5X7MRR564E73ZOVEHRJ5CL34EVIBL2L6K5GTEWNF65BAODTUEWAUG3N2BHZB4GDPZMHRIUW356UGZNKZ4Z3LS7MK7UDB3JTVECZIJVNH7LEUXAEFXDRATAPBWYAKVGUOLIA2KKZFRDHU2H6VWYBISPYAGQKJO7PHNV3N5LC3G7PWHW2HGTN7RQ5AQG7YNZEZPHV7RNHXJUVGWGBLCK5DH7IQZB6JA63ZEXFUA5XIQ";
 /////////////////// END USER CONFIG //////////////////
 
 var counter = 0;
@@ -164,29 +163,43 @@ function updateHomeState() {
     // get home state from local server, and put to bridge with id
     getBoseHomeState(function(homeStateGenerated) {
         console.log("Zones Playing:",homeStateGenerated.zonesPlaying);
-        var postOptions = {
-            'uri': bridgeBasePath + "/api/homes",
-            'method': 'PUT',
-            'body': {
-                'currentState': homeStateGenerated,
-                'id': bridgeID
-            },
+        
+        // First find the home by alexaID
+        request({
+            'uri': bridgeBasePath + "/api/homes/findOne?filter=" + encodeURIComponent(JSON.stringify({where: {alexaID: bridgeID}})),
+            'method': 'GET',
             'json': true
-        };
-        request(postOptions, function (error, response, body) {
-            if (error) {
-                console.log("Error:", error)
-            } else {
-                var currentdate = new Date();
-                console.log(body);
-                console.log("Updater has run. Synced: " + (currentdate.getMonth()+1)  + "/" 
-                + currentdate.getDate() + "/"
-                + currentdate.getFullYear() + " @ "  
-                + currentdate.getHours() + ":"  
-                + currentdate.getMinutes() + ":" 
-                + currentdate.getSeconds());
-                
+        }, function (error, response, body) {
+            if (error || !body || !body.id) {
+                console.log("Home not found, cannot update");
+                return;
             }
+            
+            // Now update using the actual MongoDB id
+            var postOptions = {
+                'uri': bridgeBasePath + "/api/homes/" + body.id,
+                'method': 'PUT',
+                'body': {
+                    'currentState': homeStateGenerated,
+                    'alexaID': bridgeID,
+                    'keyStack': body.keyStack || []
+                },
+                'json': true
+            };
+            request(postOptions, function (error, response, body) {
+                if (error) {
+                    console.log("Error:", error)
+                } else {
+                    var currentdate = new Date();
+                    console.log(body);
+                    console.log("Updater has run. Synced: " + (currentdate.getMonth()+1)  + "/" 
+                    + currentdate.getDate() + "/"
+                    + currentdate.getFullYear() + " @ "  
+                    + currentdate.getHours() + ":"  
+                    + currentdate.getMinutes() + ":" 
+                    + currentdate.getSeconds());
+                }
+            });
         });
     });
 }
@@ -276,7 +289,7 @@ function getBoseHomeState(boseCallback) {
 }
 function handleKeys() {
     request({
-        'uri': bridgeBasePath + "/api/homes/" + bridgeID,
+        'uri': bridgeBasePath + "/api/homes/findOne?filter=" + encodeURIComponent(JSON.stringify({where: {alexaID: bridgeID}})),
         'method': 'GET',
         'json': true
     }, function (error, response, body) {

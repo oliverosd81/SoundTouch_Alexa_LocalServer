@@ -1,8 +1,10 @@
-var mdns = require('mdns');
+var Bonjour = require('bonjour-service').Bonjour;
 var SoundTouchAPI = require('./api');
 
 var SoundTouchDiscovery = function() {
     this.devices = [];
+    this.bonjour = new Bonjour();
+    this.browser = null;
 };
 
 SoundTouchDiscovery.prototype.addDevice = function(device) {
@@ -74,32 +76,32 @@ SoundTouchDiscovery.prototype.createZone = function(members, handler) {
 };
 
 SoundTouchDiscovery.prototype.search = function(callbackUp, callbackDown) {
-    console.log("Started Searching...");
+    console.log("Started Searching for SoundTouch devices...");
     var discovery = this;
-    var sequence = [
-        mdns.rst.DNSServiceResolve(),
-        mdns.rst.getaddrinfo({families: [4] })
-    ];
 
-    // watch all http servers
-    this.browser = mdns.createBrowser(mdns.tcp('soundtouch'), {resolverSequence: sequence});
-    this.browser.on('serviceUp', function(service) {
-        service.ip = service.addresses[0];
-        service.mac_address = service.txtRecord.MAC;
-        var deviceAPI = new SoundTouchAPI(service);
+    this.browser = this.bonjour.find({ type: 'soundtouch' }, function(service) {
+        console.log('Found device:', service.name);
+        
+        // Construir objeto compatible con el formato original
+        var deviceInfo = {
+            name: service.name,
+            ip: service.addresses ? service.addresses.find(addr => addr.includes('.')) : service.host,
+            port: service.port,
+            mac_address: service.txt ? service.txt.MAC : 'unknown'
+        };
+
+        console.log('Device IP:', deviceInfo.ip, 'MAC:', deviceInfo.mac_address);
+
+        var deviceAPI = new SoundTouchAPI(deviceInfo);
         discovery.addDevice(deviceAPI);
+        
         if (callbackUp != undefined) {
             callbackUp(deviceAPI);
         }
+    });
 
-    });
-    this.browser.on('serviceDown', function(service) {
-        discovery.deleteDevice(service);
-        if (callbackDown != undefined) {
-            callbackDown(service);
-        }
-    });
-    this.browser.start();
+    // bonjour-service no tiene evento 'serviceDown' directo
+    // pero el browser sigue activo buscando nuevos dispositivos
 };
 
 SoundTouchDiscovery.prototype.stopSearching = function() {

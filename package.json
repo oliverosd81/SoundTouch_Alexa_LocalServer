@@ -4,22 +4,23 @@
   "description": "Bose SoundTouch node js API",
   "main": "discovery.js",
   "scripts": {
-    "test": "make test"
+    "test": "make test",
+    "start": "node server.js"
   },
   "author": "CONNCTED",
   "license": "ISC",
   "devDependencies": {
     "chai": "^3.4.0",
-    "mocha": "^2.3.3"
+    "mocha": "^11.7.5"
   },
   "dependencies": {
-    "express": "^4.13.3",
-    "mdns": "^2.2.10",
+    "bonjour-service": "^1.3.0",
+    "express": "^4.21.0",
     "net": "^1.0.2",
-    "request": "^2.67.0",
+    "request": "^2.88.2",
     "require-fu": "^1.0.0",
-    "websocket": "^1.0.22",
-    "xml2json": "^0.9.0"
+    "websocket": "^1.0.35",
+    "xml2js": "^0.6.2"
   },
   "keywords": [
     "soundtouch",
